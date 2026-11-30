@@ -7,8 +7,10 @@ import { type HostInstance, Pressable, View } from 'react-native'
 import { cn } from '~/lib/utils'
 import { usePreferencesStore } from '~/stores'
 
+import { DownloadedBadge } from '../../book/DownloadedBadge'
 import { ThumbnailImage } from '../../image'
 import { ThumbnailPlaceholderData } from '../../image/ThumbnailPlaceholder'
+import { SelectionBadge } from '../../selection/SelectionBadge'
 import { Icon, Progress, Text } from '../../ui'
 import { COMPLETED_GRADIENT, READING_GRADIENT, REREADING_GRADIENT } from '../shared'
 import { useGridItemSize } from './useGridItemSize'
@@ -17,18 +19,28 @@ type Props = {
 	uri: string
 	title: string
 	onPress: () => void
+	onLongPress?: () => void
+	/** Whether the parent list is in multi-select mode */
+	selectionMode?: boolean
+	isSelected?: boolean
 	placeholderData?: ThumbnailPlaceholderData | null
 	originalDimensions?: { width: number; height: number } | null
 	percentageCompleted?: number | null // 1-100
 	numberOfReads?: number
+	/** Whether the book is downloaded to this device */
+	isDownloaded?: boolean
 }
 
 export default function GridImageItem({
 	uri,
 	title,
 	onPress,
+	onLongPress,
+	selectionMode,
+	isSelected,
 	percentageCompleted,
 	numberOfReads,
+	isDownloaded,
 	...thumbnailProps
 }: Props) {
 	const { sdk } = useSDK()
@@ -55,9 +67,14 @@ export default function GridImageItem({
 	const blurTargetRef = useRef<HostInstance>(null)
 
 	return (
-		<Pressable onPress={onPress}>
+		<Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={300}>
 			{({ pressed }) => (
-				<View className={cn('gap-2 pb-4 flex-1', { 'opacity-80': pressed })}>
+				<View
+					className={cn('gap-2 pb-4 flex-1', {
+						'opacity-80': pressed,
+						'opacity-50': selectionMode && !isSelected && !pressed,
+					})}
+				>
 					<View style={{ width: itemWidth, height: thumbnailHeight }}>
 						<BlurTargetView ref={blurTargetRef}>
 							<ThumbnailImage
@@ -73,6 +90,12 @@ export default function GridImageItem({
 								gradient={resolvedGradient}
 							/>
 						</BlurTargetView>
+
+						{selectionMode && (
+							<SelectionBadge isSelected={!!isSelected} className="left-2 top-2 absolute z-40" />
+						)}
+
+						{isDownloaded && <DownloadedBadge className="right-2 top-2 absolute z-40" />}
 
 						{isReading && (
 							<View className="bottom-2 left-2 right-2 absolute z-30">

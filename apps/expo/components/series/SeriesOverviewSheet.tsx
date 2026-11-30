@@ -18,7 +18,7 @@ import { SheetBackDetection } from '../SheetBackDetection'
 import { StatCard, StatCardProps } from '../stats'
 import { Card, Heading, Text } from '../ui'
 
-const query = graphql(`
+export const seriesOverviewQuery = graphql(`
 	query SeriesOverviewSheet($id: ID!) {
 		seriesById(id: $id) {
 			resolvedName
@@ -69,7 +69,7 @@ export const usePrefetchSeriesOverview = () => {
 	return (id: string) =>
 		client.prefetchQuery({
 			queryKey: sdk.cacheKey('seriesById', ['overviewSheet', id]),
-			queryFn: () => sdk.execute(query, { id }),
+			queryFn: () => sdk.execute(seriesOverviewQuery, { id }),
 			staleTime: PREFETCH_STALE_TIME,
 		})
 }
@@ -82,9 +82,13 @@ export const SeriesOverviewSheet = forwardRef<TrueSheet, Props>(({ seriesId }, r
 	const { sdk } = useSDK()
 	const {
 		data: { seriesById: series },
-	} = useSuspenseGraphQL(query, sdk.cacheKey('seriesById', ['overviewSheet', seriesId]), {
-		id: seriesId,
-	})
+	} = useSuspenseGraphQL(
+		seriesOverviewQuery,
+		sdk.cacheKey('seriesById', ['overviewSheet', seriesId]),
+		{
+			id: seriesId,
+		},
+	)
 	const innerScrollRef = useRef<ScrollViewInstance>(null)
 	const [isOpen, setIsOpen] = useState(false)
 

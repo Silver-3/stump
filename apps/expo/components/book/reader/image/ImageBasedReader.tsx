@@ -34,16 +34,24 @@ type Props = {
 	 */
 	initialPage: number
 	onPastEndReached?: () => void
+	/**
+	 * Called when the end of the book's content scrolls into (true) or out of (false) view. Unlike
+	 * onPastEndReached, this works for every reading mode and on Android
+	 */
+	onAtEndChange?: (isAtEnd: boolean) => void
 }
+
+// How close (in px) to the end of the content counts as "at the end"
+const AT_END_THRESHOLD = 48
 
 /**
  * A reader for books that are image-based, where each page should be displayed as an image
  */
-export default function ImageBasedReader({ initialPage, onPastEndReached }: Props) {
+export default function ImageBasedReader({ initialPage, onPastEndReached, onAtEndChange }: Props) {
 	const { book, onPageChanged, pageSets, currentPage, flashListRef, serverId } =
 		useImageBasedReader()
 	const {
-		preferences: { readingMode, incognito, readingDirection, doublePageBehavior },
+		preferences: { readingMode, readingDirection, doublePageBehavior },
 	} = useBookPreferences({ book, serverId })
 	const { height, width } = useWindowDimensions()
 	const insets = useSafeAreaInsets()
@@ -78,24 +86,53 @@ export default function ImageBasedReader({ initialPage, onPastEndReached }: Prop
 	 */
 	const handlePageChanged = useCallback(
 		async (page: number) => {
-			if (!incognito) {
-				onPageChanged?.(page)
-			}
+			onPageChanged?.(page)
 		},
-		[onPageChanged, incognito],
+		[onPageChanged],
 	)
 
 	useEffect(() => {
 		didCallEndReached.current = false
 	}, [currentPage])
 
-	// Note: This does not work for Android so we need an alternative solution
+	const isRtl = readingDirection === ReadingDirection.Rtl
+	const isVertical = readingMode === ReadingMode.ContinuousVertical
+
+	const isAtEndRef = useRef(false)
+	const updateAtEnd = useCallback(
+		(isAtEnd: boolean) => {
+			if (isAtEndRef.current === isAtEnd) return
+			isAtEndRef.current = isAtEnd
+			onAtEndChange?.(isAtEnd)
+		},
+		[onAtEndChange],
+	)
+
+	// The list is remounted when these change, so whatever we knew about the end no longer applies
+	useEffect(
+		() => {
+			isAtEndRef.current = false
+			onAtEndChange?.(false)
+		},
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[isVertical, deviceOrientation],
+	)
+
+	// Note: The past-end check does not work for Android (or vertical scrolling), see updateAtEnd
 	const didCallEndReached = useRef(false)
 	const handleScroll = useCallback(
 		(event: NativeSyntheticEvent<NativeScrollEvent>) => {
-			if (didCallEndReached.current) return
-
 			const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent
+
+			// Before the content is measured, "distance from end" is meaningless
+			if (contentSize.width > 0 && contentSize.height > 0) {
+				const distanceFromEnd = isVertical
+					? contentSize.height - (contentOffset.y + layoutMeasurement.height)
+					: contentSize.width - (contentOffset.x + layoutMeasurement.width)
+				updateAtEnd(distanceFromEnd <= AT_END_THRESHOLD)
+			}
+
+			if (didCallEndReached.current) return
 
 			const targetContentOffset = event.nativeEvent.targetContentOffset || contentOffset
 
@@ -109,12 +146,8 @@ export default function ImageBasedReader({ initialPage, onPastEndReached }: Prop
 				onPastEndReached?.()
 			}
 		},
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[],
+		[isVertical, updateAtEnd, onPastEndReached],
 	)
-
-	const isRtl = readingDirection === ReadingDirection.Rtl
-	const isVertical = readingMode === ReadingMode.ContinuousVertical
 
 	return (
 		<View style={[{ width, height }, isRtl && { transform: [{ scaleX: -1 }] }]}>
@@ -162,6 +195,10 @@ export default function ImageBasedReader({ initialPage, onPastEndReached }: Prop
 				initialScrollIndexParams={isVertical ? { viewOffset: -insets.top } : undefined}
 				showsHorizontalScrollIndicator={false}
 				onScroll={handleScroll}
+				// Covers opening a book already sitting at the end, where no scroll event is fired. The
+				// threshold is a fraction of the visible length, so this roughly matches AT_END_THRESHOLD
+				onEndReached={() => updateAtEnd(true)}
+				onEndReachedThreshold={0.02}
 				onMomentumScrollEnd={() => setZoomResetCounter((c) => c + 1)}
 			/>
 		</View>

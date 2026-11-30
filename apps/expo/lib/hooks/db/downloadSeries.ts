@@ -7,7 +7,7 @@ import { useActiveServer } from '~/providers/ActiveServerProvider'
 
 import { useDownloadQueue } from './downloadQueue'
 
-const seriesBooksForDownloadQuery = graphql(`
+export const seriesBooksForDownloadQuery = graphql(`
 	query SeriesBooksForDownload($id: ID!) {
 		seriesById(id: $id) {
 			id
@@ -111,7 +111,7 @@ export function useDownloadSeries({ serverId }: UseDownloadSeriesParams = {}) {
 	)
 
 	const downloadSeries = useCallback(
-		async (seriesId: string) => {
+		async (seriesId: string, bookIds?: string[]) => {
 			const data = await fetchSeriesBooks({ id: seriesId })
 			const series = data?.seriesById
 
@@ -119,7 +119,10 @@ export function useDownloadSeries({ serverId }: UseDownloadSeriesParams = {}) {
 				throw new Error('Series not found')
 			}
 
-			const enqueuePromises = series.media.map((book) =>
+			const idFilter = bookIds ? new Set(bookIds) : null
+			const books = idFilter ? series.media.filter((book) => idFilter.has(book.id)) : series.media
+
+			const enqueuePromises = books.map((book) =>
 				enqueueBook({
 					id: book.id,
 					extension: book.extension,
@@ -139,11 +142,13 @@ export function useDownloadSeries({ serverId }: UseDownloadSeriesParams = {}) {
 
 			if (positions.every((pos) => pos === -1)) {
 				toast.info('Nothing to download', {
-					description: 'All books in this series are already downloaded or in the queue',
+					description: bookIds
+						? 'The selected books are already downloaded or in the queue'
+						: 'All books in this series are already downloaded or in the queue',
 				})
 			}
 
-			return series.media.length
+			return books.length
 		},
 		[enqueueBook, fetchSeriesBooks],
 	)

@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { and, count, eq } from 'drizzle-orm'
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite'
 import { File } from 'expo-file-system'
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { toast } from 'sonner-native'
 import { useShallow } from 'zustand/react/shallow'
 
@@ -57,10 +57,30 @@ export function useIsBookDownloaded(bookID: string, serverID?: string) {
 				and(eq(downloadedFiles.id, bookID), eq(downloadedFiles.serverId, effectiveServerID || '')),
 			)
 			.limit(1),
+		// so recycled list rows re-query when they're given a different book
+		[bookID, effectiveServerID],
 	)
 	const isDownloaded = !!downloadedFile as boolean
 
 	return isDownloaded
+}
+
+/**
+ * Hook to get the IDs of every downloaded book for a server, kept live as downloads change
+ */
+export function useDownloadedBookIds(serverID?: string) {
+	const activeServerCtx = useActiveServerSafe()
+	const effectiveServerID = serverID ?? activeServerCtx?.activeServer.id
+
+	const { data } = useLiveQuery(
+		db
+			.select({ id: downloadedFiles.id })
+			.from(downloadedFiles)
+			.where(eq(downloadedFiles.serverId, effectiveServerID || '')),
+		[effectiveServerID],
+	)
+
+	return useMemo(() => new Set(data.map((row) => row.id)), [data])
 }
 
 export type UseDownloadParams = {

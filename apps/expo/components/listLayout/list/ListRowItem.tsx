@@ -5,7 +5,9 @@ import { Pressable, View } from 'react-native'
 
 import { useTranslate } from '~/lib/hooks'
 
+import { DownloadedBadge } from '../../book/DownloadedBadge'
 import { ThumbnailImage, ThumbnailPlaceholderData } from '../../image'
+import { SelectionBadge } from '../../selection/SelectionBadge'
 import { Heading, Icon, Progress, Text } from '../../ui'
 import { useListRowItemSize } from './useListRowItemSize'
 
@@ -13,11 +15,17 @@ type Props = {
 	uri: string
 	title: string
 	onPress: () => void
+	onLongPress?: () => void
+	/** Whether the parent list is in multi-select mode */
+	selectionMode?: boolean
+	isSelected?: boolean
 	placeholderData?: ThumbnailPlaceholderData | null
 	originalDimensions?: { width: number; height: number } | null
 	percentageCompleted?: number | null // 1-100
 	latestCompletionDate?: Date | null
 	numberOfReads?: number
+	/** Whether the book is downloaded to this device */
+	isDownloaded?: boolean
 	// TODO: consider a more structured approach like having an InfoItem type that is used to construct the items into
 	// a consistent format.
 	infoItems?: React.ReactNode
@@ -27,9 +35,13 @@ export function ListRowItem({
 	uri,
 	title,
 	onPress,
+	onLongPress,
+	selectionMode,
+	isSelected,
 	percentageCompleted,
 	latestCompletionDate,
 	numberOfReads,
+	isDownloaded,
 	infoItems,
 	...thumbnailProps
 }: Props) {
@@ -40,15 +52,27 @@ export function ListRowItem({
 	const showNumber = !!numberOfReads && numberOfReads >= 2
 
 	return (
-		<Pressable onPress={onPress}>
+		<Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={300}>
 			{({ pressed }) => (
 				<View
 					className="mx-4 gap-4 relative flex-row"
 					style={{
 						height,
-						opacity: pressed ? 0.8 : 1,
+						opacity: pressed ? 0.8 : selectionMode && !isSelected ? 0.55 : 1,
 					}}
 				>
+					{selectionMode && (
+						<SelectionBadge isSelected={!!isSelected} className="left-2 top-2 absolute z-40" />
+					)}
+
+					{isDownloaded && (
+						// pinned to the top-right corner of the thumbnail (the row has mx-4 padding, so offset from its left edge)
+						<DownloadedBadge
+							className="top-2 absolute z-40"
+							style={{ left: thumbnailWidth - 28 }}
+						/>
+					)}
+
 					<ThumbnailImage
 						source={{
 							uri: uri,

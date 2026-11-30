@@ -11,6 +11,7 @@ import { DEFAULT_BOOK_PREFERENCES, useBookPreferences, useReaderStore } from '~/
 import { IImageBasedReaderContext, ImageBasedReaderContext, NextInSeriesBookRef } from './context'
 import ControlsOverlay from './ControlsOverlay'
 import ImageBasedReader from './ImageBasedReader'
+import NextChapterButton from './NextChapterButton'
 import NextUpOverlay from './NextUpOverlay'
 
 type Props = Omit<
@@ -19,18 +20,19 @@ type Props = Omit<
 > &
 	ComponentProps<typeof ImageBasedReader> & {
 		nextInSeries?: NextInSeriesBookRef | null
+		incognito?: boolean
 	}
 
 export default function ImageBasedReaderContainer({
 	initialPage,
 	onPageChanged,
 	nextInSeries,
+	incognito = false,
 	...ctx
 }: Props) {
 	const { height, width } = useDisplay()
 	const {
 		preferences: {
-			incognito,
 			doublePageBehavior = DEFAULT_BOOK_PREFERENCES.doublePageBehavior,
 			readingMode,
 			secondPageSeparate,
@@ -64,6 +66,7 @@ export default function ImageBasedReaderContainer({
 				) ?? {},
 	)
 	const [showNextUp, setShowNextUp] = useState(false)
+	const [isAtEnd, setIsAtEnd] = useState(false)
 
 	const deviceOrientation = useMemo(
 		() => (width > height ? 'landscape' : 'portrait'),
@@ -149,7 +152,12 @@ export default function ImageBasedReaderContainer({
 					// Note: This does not work for Android so we need an alternative solution. I'm
 					// thinking maybe adding a menu entry for it in the controls overlay
 					onPastEndReached={() => setShowNextUp(!!nextInSeries)}
+					onAtEndChange={setIsAtEnd}
 				/>
+
+				{nextInSeries && (
+					<NextChapterButton isVisible={isAtEnd && !showNextUp} book={nextInSeries} />
+				)}
 			</View>
 		</ImageBasedReaderContext.Provider>
 	)

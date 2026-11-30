@@ -9,6 +9,18 @@ type FormatSeriesPositionParams = {
 	translate: (fullKey: string, options?: Record<string, unknown>) => string
 }
 
+type BookWithSeriesPosition = {
+	metadata?: { number?: number | string | null } | null
+	seriesPosition?: number | null
+}
+
+/**
+ * Resolves a book's position in its series, preferring the metadata-provided number
+ * and falling back to the position computed by the server.
+ */
+export const bookSeriesPosition = (book: BookWithSeriesPosition): number | null =>
+	(Number(book.metadata?.number) || book.seriesPosition) ?? null
+
 // TODO(metadata): Fix this at the core
 // this is kinda a bandaid fix for one of the items in https://github.com/stumpapp/stump/issues/885
 // a higher fidelity fix would be to correct at core when parsing meta

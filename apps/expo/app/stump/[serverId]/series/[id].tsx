@@ -1,27 +1,42 @@
 import { TrueSheet } from '@lodev09/react-native-true-sheet'
 import { FlashList, FlashListRef } from '@shopify/flash-list'
 import { useInfiniteGraphQL, useRefetch, useSuspenseGraphQL } from '@stump/client'
-import { graphql, SeriesBooksScreenQuery } from '@stump/graphql'
+import {
+	graphql,
+	SeriesBooksScreenQuery,
+	useFragment as unmaskFragment,
+	UserPermission,
+} from '@stump/graphql'
 import { keepPreviousData } from '@tanstack/react-query'
-import { useLocalSearchParams } from 'expo-router'
+import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useNavigationState, useScrollToTop } from 'expo-router/react-navigation'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { Platform } from 'react-native'
+import { BackHandler, Platform } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 
 import { BackgroundGradient, useBackgroundGradient } from '~/components/BackgroundGradient'
 import { BookListItem } from '~/components/book'
+import { bookListItemFragment } from '~/components/book/BookListItem'
+import { BookSelectionBar } from '~/components/book/BookSelectionBar'
 import { SeriesBooksListHeader } from '~/components/book/listHeader/SeriesBooksListHeader'
 import ListEmpty from '~/components/ListEmpty'
 import { useListSizing } from '~/components/listLayout'
 import RefreshControl from '~/components/RefreshControl'
-import { SeriesOverviewSheet, usePrefetchSeriesOverview } from '~/components/series'
+import {
+	SeriesOverviewSection,
+	SeriesOverviewSheet,
+	usePrefetchSeriesOverview,
+} from '~/components/series'
 import { Button, RefreshButton, Text } from '~/components/ui'
+import { SystemAlert } from '~/components/ui/system-alert'
 import { ON_END_REACHED_THRESHOLD } from '~/lib/constants'
 import { useDownloadSeries } from '~/lib/hooks/db/downloadSeries'
+import { useDownloadedBookIds } from '~/lib/hooks/db/downloads'
+import { type BulkBookTarget, useBulkBookActions } from '~/lib/hooks/useBulkBookActions'
 import { useDynamicHeader } from '~/lib/hooks/useDynamicHeader'
+import { useStumpServer } from '~/providers/StumpServerProvider'
 import {
 	BookFilterContext,
 	createBookFilterStore,
@@ -29,6 +44,7 @@ import {
 	SERIES_POSITION_SORT,
 } from '~/stores/filters'
 import { useBooksLayout } from '~/stores/layout'
+import { createSelectionStore } from '~/stores/selection'
 
 const query = graphql(`
 	query SeriesBooksSceneSeriesName($id: ID!) {
@@ -95,8 +111,13 @@ export default function Screen() {
 		throw new Error(`Series with ID ${id} not found`)
 	}
 
+	// eslint-disable-next-line react-hooks/refs
+	const selectionStore = useRef(createSelectionStore()).current
+	const isSelecting = useStore(selectionStore, (state) => state.isSelecting)
+	const selectionState = useStore(selectionStore, (state) => state.selectionState)
+
 	useDynamicHeader({
-		title: series.resolvedName,
+		title: isSelecting ? `${selectionState.size} selected` : series.resolvedName,
 		showBackButton,
 	})
 
@@ -141,6 +162,138 @@ export default function Screen() {
 
 	const nodes = data?.pages.flatMap((page) => page.media.nodes) || []
 
+	const { checkPermission } = useStumpServer()
+	const { markAsRead, markAsUnread, downloadBooks, removeDownloads, isWorking } =
+		useBulkBookActions({
+			seriesId: id,
+		})
+	const downloadedBookIds = useDownloadedBookIds()
+
+	const exitSelection = useCallback(
+		() => selectionStore.getState().resetSelection(),
+		[selectionStore],
+	)
+
+	const startSelection = useCallback(
+		(bookId: string) => {
+			const { setIsSelecting, setSelection } = selectionStore.getState()
+			setIsSelecting(true)
+			setSelection([bookId])
+		},
+		[selectionStore],
+	)
+
+	const toggleSelection = useCallback(
+		(bookId: string) => {
+			const { toggleSelection: toggle, resetSelection } = selectionStore.getState()
+			toggle(bookId)
+			// Deselecting the last book leaves selection mode, like most galleries do
+			if (selectionStore.getState().selectionState.size === 0) {
+				resetSelection()
+			}
+		},
+		[selectionStore],
+	)
+
+	const isAllSelected = nodes.length > 0 && selectionState.size >= nodes.length
+
+	const onToggleSelectAll = useCallback(() => {
+		const { setSelection, clearSelection } = selectionStore.getState()
+		if (isAllSelected) {
+			clearSelection()
+		} else {
+			setSelection(nodes.map((node) => node.id))
+		}
+	}, [selectionStore, isAllSelected, nodes])
+
+	const getSelectedTargets = useCallback(
+		(): BulkBookTarget[] =>
+			nodes
+				.filter((node) => selectionState.has(node.id))
+				.map((node) => {
+					const book = unmaskFragment(bookListItemFragment, node)
+					return {
+						id: node.id,
+						isReading: !!book.readProgress,
+						hasHistory: !!book.readHistory?.length,
+					}
+				}),
+		[nodes, selectionState],
+	)
+
+	const onMarkRead = useCallback(async () => {
+		await markAsRead(getSelectedTargets())
+		exitSelection()
+	}, [markAsRead, getSelectedTargets, exitSelection])
+
+	const onMarkUnread = useCallback(() => {
+		const targets = getSelectedTargets()
+		SystemAlert.alert(
+			'Mark as unread',
+			`This clears the reading progress and read history of ${targets.length} ${
+				targets.length === 1 ? 'book' : 'books'
+			}.`,
+			[
+				{ text: 'Cancel', style: 'cancel' },
+				{
+					text: 'Mark as unread',
+					style: 'destructive',
+					onPress: async () => {
+						await markAsUnread(targets)
+						exitSelection()
+					},
+				},
+			],
+		)
+	}, [getSelectedTargets, markAsUnread, exitSelection])
+
+	const onDownloadSelected = useCallback(async () => {
+		await downloadBooks(Array.from(selectionState))
+		exitSelection()
+	}, [downloadBooks, selectionState, exitSelection])
+
+	const selectedDownloadedIds = useMemo(
+		() => Array.from(selectionState).filter((bookId) => downloadedBookIds.has(bookId)),
+		[selectionState, downloadedBookIds],
+	)
+
+	const onRemoveDownloads = useCallback(() => {
+		const count = selectedDownloadedIds.length
+		if (!count) return
+		SystemAlert.alert(
+			'Remove downloads',
+			`This removes ${count} downloaded ${count === 1 ? 'book' : 'books'} from this device. They stay on the server.`,
+			[
+				{ text: 'Cancel', style: 'cancel' },
+				{
+					text: 'Remove',
+					style: 'destructive',
+					onPress: async () => {
+						await removeDownloads(selectedDownloadedIds)
+						exitSelection()
+					},
+				},
+			],
+		)
+	}, [selectedDownloadedIds, removeDownloads, exitSelection])
+
+	// Back (Android hardware/gesture) leaves selection mode first, and selection never outlives the screen
+	useFocusEffect(
+		useCallback(() => {
+			const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+				if (selectionStore.getState().isSelecting) {
+					selectionStore.getState().resetSelection()
+					return true
+				}
+				return false
+			})
+			return () => {
+				subscription.remove()
+				selectionStore.getState().resetSelection()
+			}
+		}, [selectionStore]),
+	)
+
 	const [isRefetching, handleRefetch] = useRefetch(refetch)
 
 	const onEndReached = useCallback(() => {
@@ -176,22 +329,40 @@ export default function Screen() {
 					key={layout} // force re-render when layout changes
 					ref={listRef}
 					data={nodes}
-					renderItem={({ item }) => <BookListItem layout={layout} book={item} />}
+					renderItem={({ item }) => (
+						<BookListItem
+							layout={layout}
+							book={item}
+							selection={{
+								isSelecting,
+								isSelected: selectionState.has(item.id),
+								onToggle: () => toggleSelection(item.id),
+								onStart: () => startSelection(item.id),
+							}}
+						/>
+					)}
+					// FlashList is a pure component, so changes in selection need to be passed explicitly
+					extraData={{ isSelecting, selectionState }}
 					contentContainerStyle={{
 						paddingHorizontal,
 						paddingVertical: 16,
+						// leave room for the selection bar so the last items stay reachable
+						paddingBottom: isSelecting ? 160 : 16,
 					}}
 					numColumns={numColumns}
 					onEndReachedThreshold={ON_END_REACHED_THRESHOLD}
 					onEndReached={onEndReached}
 					viewabilityConfigCallbackPairs={viewabilityConfigCallbackPairs}
 					ListHeaderComponent={
-						<SeriesBooksListHeader
-							seriesId={id}
-							layoutKey={layoutKey}
-							stats={series.stats}
-							additionalActions={actions}
-						/>
+						<>
+							<SeriesOverviewSection seriesId={id} onShowDetails={actions.onShowOverview} />
+							<SeriesBooksListHeader
+								seriesId={id}
+								layoutKey={layoutKey}
+								stats={series.stats}
+								additionalActions={actions}
+							/>
+						</>
 					}
 					ListHeaderComponentStyle={{ paddingBottom: 16, marginHorizontal: -paddingHorizontal }}
 					contentInsetAdjustmentBehavior="always"
@@ -229,6 +400,22 @@ export default function Screen() {
 					}
 					ItemSeparatorComponent={ItemSeparatorComponent}
 				/>
+
+				{isSelecting && (
+					<BookSelectionBar
+						selectedCount={selectionState.size}
+						isAllSelected={isAllSelected}
+						isWorking={isWorking}
+						canDownload={checkPermission(UserPermission.DownloadFile)}
+						canRemoveDownload={selectedDownloadedIds.length > 0}
+						onToggleSelectAll={onToggleSelectAll}
+						onMarkRead={onMarkRead}
+						onMarkUnread={onMarkUnread}
+						onDownload={onDownloadSelected}
+						onRemoveDownload={onRemoveDownloads}
+						onCancel={exitSelection}
+					/>
+				)}
 			</SafeAreaView>
 
 			<SeriesOverviewSheet ref={sheetRef} seriesId={id} />

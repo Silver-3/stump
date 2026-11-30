@@ -1,16 +1,18 @@
 import { parseGraphQLDateTime, parseGraphQLPercentageDecimal } from '@stump/client'
 import { FragmentType, graphql, InterfaceLayout, useFragment } from '@stump/graphql'
+import * as Haptics from 'expo-haptics'
 import { useRouter } from 'expo-router'
 import { View } from 'react-native'
 
 import { useTranslate } from '~/lib/hooks'
+import { useIsBookDownloaded } from '~/lib/hooks/db'
 import { useActiveServer } from '~/providers/ActiveServerProvider'
 
 import GridImageItem from '../listLayout/grid/GridImageItem'
 import { ListRowItem } from '../listLayout/list'
 import { Text } from '../ui'
 
-const fragment = graphql(`
+export const bookListItemFragment = graphql(`
 	fragment BookListItem on Media {
 		id
 		resolvedName
@@ -38,21 +40,34 @@ const fragment = graphql(`
 	}
 `)
 
-export type IBookListItemFragment = FragmentType<typeof fragment>
+export type IBookListItemFragment = FragmentType<typeof bookListItemFragment>
+
+export type BookItemSelection = {
+	/** True while the parent list is in multi-select mode */
+	isSelecting: boolean
+	isSelected: boolean
+	/** Add or remove this book from the selection */
+	onToggle: () => void
+	/** Enter multi-select mode with this book selected (triggered by long press) */
+	onStart: () => void
+}
 
 type Props = {
 	layout: InterfaceLayout
 	book: IBookListItemFragment
 	onPress?: () => void
+	/** Opt-in multi-select behavior: long press to start, tap to toggle */
+	selection?: BookItemSelection
 }
 
-export default function BookListItem({ layout, book, onPress }: Props) {
+export default function BookListItem({ layout, book, onPress, selection }: Props) {
 	const router = useRouter()
 	const { translate } = useTranslate()
 	const {
 		activeServer: { id: serverID },
 	} = useActiveServer()
-	const data = useFragment(fragment, book)
+	const data = useFragment(bookListItemFragment, book)
+	const isDownloaded = useIsBookDownloaded(data.id, serverID)
 
 	// While technically completed if read history has length, an active read session
 	// takes precedence
@@ -66,7 +81,27 @@ export default function BookListItem({ layout, book, onPress }: Props) {
 	const sharedProps = {
 		uri: data.thumbnail.url,
 		title: data.resolvedName,
-		onPress: onPress ?? (() => router.navigate(`/stump/${serverID}/books/${data.id}`)),
+		onPress: () => {
+			if (selection?.isSelecting) {
+				selection.onToggle()
+			} else if (onPress) {
+				onPress()
+			} else {
+				router.navigate(`/stump/${serverID}/books/${data.id}`)
+			}
+		},
+		onLongPress: selection
+			? () => {
+					Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+					if (selection.isSelecting) {
+						selection.onToggle()
+					} else {
+						selection.onStart()
+					}
+				}
+			: undefined,
+		selectionMode: selection?.isSelecting,
+		isSelected: selection?.isSelected,
 		placeholderData: data.thumbnail.metadata,
 		originalDimensions:
 			data.thumbnail.width && data.thumbnail.height
@@ -75,6 +110,7 @@ export default function BookListItem({ layout, book, onPress }: Props) {
 		percentageCompleted,
 		numberOfReads,
 		latestCompletionDate,
+		isDownloaded,
 	}
 
 	if (layout === InterfaceLayout.Grid) {
