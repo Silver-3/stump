@@ -12,7 +12,6 @@ import { IImageBasedReaderContext, ImageBasedReaderContext, NextInSeriesBookRef 
 import ControlsOverlay from './ControlsOverlay'
 import ImageBasedReader from './ImageBasedReader'
 import NextChapterButton from './NextChapterButton'
-import NextUpOverlay from './NextUpOverlay'
 
 type Props = Omit<
 	IImageBasedReaderContext,
@@ -65,7 +64,6 @@ export default function ImageBasedReaderContainer({
 					{} as Record<number, { height: number; width: number; ratio: number }>,
 				) ?? {},
 	)
-	const [showNextUp, setShowNextUp] = useState(false)
 	const [isAtEnd, setIsAtEnd] = useState(false)
 
 	const deviceOrientation = useMemo(
@@ -145,25 +143,9 @@ export default function ImageBasedReaderContainer({
 			<View className="inset-0 bg-black fixed flex-1">
 				<ControlsOverlay />
 
-				{nextInSeries && (
-					<NextUpOverlay
-						isVisible={showNextUp}
-						book={nextInSeries}
-						onClose={() => setShowNextUp(false)}
-					/>
-				)}
+				<ImageBasedReader initialPage={initialPage} onAtEndChange={setIsAtEnd} />
 
-				<ImageBasedReader
-					initialPage={initialPage}
-					// Note: This does not work for Android so we need an alternative solution. I'm
-					// thinking maybe adding a menu entry for it in the controls overlay
-					onPastEndReached={() => setShowNextUp(!!nextInSeries)}
-					onAtEndChange={setIsAtEnd}
-				/>
-
-				{nextInSeries && (
-					<NextChapterButton isVisible={isAtEnd && !showNextUp} book={nextInSeries} />
-				)}
+				{nextInSeries && <NextChapterButton isVisible={isAtEnd} book={nextInSeries} />}
 			</View>
 		</ImageBasedReaderContext.Provider>
 	)
