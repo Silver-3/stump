@@ -14,7 +14,7 @@ logs/
 !.vscode/*.todo
 
 build/
-build_output/
+build-output/
 build.sh
 coverage/
 !.github/actions/coverage
