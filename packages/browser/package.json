@@ -15,6 +15,7 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./assets/*": "./src/assets/*",
+		"./styles/*": "./src/styles/*",
 		"./components": "./src/components/index.ts",
 		"./hooks": "./src/hooks/index.ts",
 		"./stores": "./src/stores/index.ts",
