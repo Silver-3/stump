@@ -265,7 +265,7 @@ const PageSet = React.memo(
 
 				const nextIndex = flashListIndex + modifier
 				if (nextIndex >= 0 && nextIndex < pageSets.length) {
-					flashListRef.current?.scrollToIndex({ index: nextIndex, animated: true })
+					flashListRef.current?.scrollToIndex({ index: nextIndex, animated: false })
 				}
 
 				if (nextIndex === pageSets.length) onPastEndReached?.()

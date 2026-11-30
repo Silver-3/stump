@@ -111,14 +111,20 @@ export default function ImageBasedReaderContainer({
 		onVolumeUp: () => {
 			const idx = pageSets.findIndex((set) => set.includes(currentPage - 1))
 			if (idx < pageSets.length - 1) {
-				flashListRef.current?.scrollToIndex({ index: idx + 1, animated: true })
+				flashListRef.current?.scrollToIndex({
+					index: idx + 1,
+					animated: readingMode !== ReadingMode.Paged,
+				})
 				setCurrentPage(currentPage + 1)
 			}
 		},
 		onVolumeDown: () => {
 			const idx = pageSets.findIndex((set) => set.includes(currentPage - 1))
 			if (idx > 0) {
-				flashListRef.current?.scrollToIndex({ index: idx - 1, animated: true })
+				flashListRef.current?.scrollToIndex({
+					index: idx - 1,
+					animated: readingMode !== ReadingMode.Paged,
+				})
 				setCurrentPage(currentPage - 1)
 			}
 		},
