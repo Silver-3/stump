@@ -22,19 +22,19 @@ const fragment = graphql(`
 	}
 `)
 
-const completedMutation = graphql(`
+export const completedMutation = graphql(`
 	mutation BookReadingActionsComplete($id: ID!) {
 		finishMediaProgress(id: $id)
 	}
 `)
 
-const deleteMutation = graphql(`
+export const deleteMutation = graphql(`
 	mutation BookReadingActionsDeleteSession($id: ID!) {
 		clearMediaProgress(id: $id)
 	}
 `)
 
-const deleteHistoryMutation = graphql(`
+export const deleteHistoryMutation = graphql(`
 	mutation BookReadingActionsDeleteHistory($id: ID!) {
 		deleteMediaReadingHistory(id: $id)
 	}

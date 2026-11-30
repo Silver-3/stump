@@ -26,7 +26,7 @@ import EmailBookDialog from './EmailBookDialog'
 import { useBookReadingActions } from './useBookReadingActions'
 import { useBookThumbnailActions } from './useBookThumbnailActions'
 
-const fragment = graphql(`
+export const BookHeaderFragment = graphql(`
 	fragment BookHeader on Media {
 		id
 		resolvedName
@@ -51,7 +51,7 @@ const analyzeMutation = graphql(`
 `)
 
 type Props = {
-	fragment: FragmentType<typeof fragment>
+	fragment: FragmentType<typeof BookHeaderFragment>
 	onInfoClick?: () => void
 }
 
@@ -64,7 +64,7 @@ const MANAGE_PERMISSIONS = [
 // TODO(i8n): localize analysis
 
 export function BookHeader({ fragment: fragmentRef, onInfoClick }: Props) {
-	const book = useFragment(fragment, fragmentRef)
+	const book = useFragment(BookHeaderFragment, fragmentRef)
 	const location = useLocation()
 	const paths = usePaths()
 
@@ -218,7 +218,10 @@ export function BookHeader({ fragment: fragmentRef, onInfoClick }: Props) {
 				name={book.resolvedName}
 				parents={[
 					{ label: book.library.name, to: paths.library(book.library.id) },
-					{ label: book.series.resolvedName, to: paths.seriesOverview(book.series.id) },
+					// Books don't necessarily belong to a series
+					...(book.series
+						? [{ label: book.series.resolvedName, to: paths.seriesOverview(book.series.id) }]
+						: []),
 				]}
 				tabs={tabs}
 				actions={actions.length ? actions : undefined}

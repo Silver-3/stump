@@ -57,6 +57,15 @@ export type EntityTableProps<Entity> = {
 	 * as needed.
 	 */
 	render?: (props: PropsWithChildren) => React.ReactNode
+	/**
+	 * A callback for clicks on a row. Receives the underlying item and the click event, which allows
+	 * a caller to e.g. `preventDefault` to stop a link in the row from navigating.
+	 */
+	onRowClick?: (item: Entity, event: React.MouseEvent<HTMLTableRowElement>) => void
+	/**
+	 * Additional class name(s) for a row, e.g. to highlight or dim it
+	 */
+	getRowClassName?: (item: Entity) => string | undefined
 }
 
 /**
@@ -74,6 +83,8 @@ export default function EntityTable<Entity>({
 	columns,
 	options,
 	render,
+	onRowClick,
+	getRowClassName,
 }: EntityTableProps<Entity>) {
 	const { setSorting, enableMultiSort, ...state } = options ?? {}
 
@@ -132,7 +143,11 @@ export default function EntityTable<Entity>({
 
 				<tbody>
 					{rows.map((row) => (
-						<tr key={row.id} className="divide-y divide-border odd:bg-muted">
+						<tr
+							key={row.id}
+							className={cn('divide-y divide-border odd:bg-muted', getRowClassName?.(row.original))}
+							onClick={onRowClick ? (event) => onRowClick(row.original, event) : undefined}
+						>
 							{row.getVisibleCells().map((cell) => (
 								<td
 									className={cn(
@@ -140,7 +155,7 @@ export default function EntityTable<Entity>({
 										{
 											// If no "cover" image is present, increase the padding. Just looked better to my eyes
 											'py-2': !columns?.some((col) => col.id === 'cover'),
-											'first:pl-4': !['cover', 'position'].includes(cell.column.id),
+											'first:pl-4': !['cover', 'position', 'select'].includes(cell.column.id),
 										},
 										'border-r border-r-border last:border-r-0',
 									)}

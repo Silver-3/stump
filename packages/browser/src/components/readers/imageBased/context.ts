@@ -55,6 +55,14 @@ export type IImageBaseReaderContext = {
 	timer: Timer
 
 	toggleToolbar: () => void
+	/**
+	 * Whether the reader has reached the very end of the book's content, in any reading mode
+	 */
+	isAtEnd?: boolean
+	/**
+	 * Whether the reader is in incognito mode (no progress is reported)
+	 */
+	isIncognito?: boolean
 }
 
 export const ImageBaseReaderContext = createContext<IImageBaseReaderContext | null>(null)

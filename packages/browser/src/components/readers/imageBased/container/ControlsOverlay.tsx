@@ -4,6 +4,7 @@ import { Fragment } from 'react'
 import { useBookPreferences } from '@/scenes/book/reader/useBookPreferences'
 
 import { useImageBaseReaderContext } from '../context'
+import NextChapterButton from './NextChapterButton'
 import NextInSeries from './NextInSeries'
 import ReaderFooter from './ReaderFooter'
 import ReaderHeader from './ReaderHeader'
@@ -34,6 +35,7 @@ export default function ControlsOverlay() {
 			/>
 
 			<NextInSeries />
+			<NextChapterButton />
 
 			<ReaderFooter />
 		</Fragment>

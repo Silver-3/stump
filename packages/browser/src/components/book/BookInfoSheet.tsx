@@ -139,18 +139,22 @@ export function BookInfoSheet({ fragment: fragmentRef, isOpen, onClose }: Props)
 	].filter(hasValue)
 
 	const placement: Row[] = [
-		{
-			label: meta('series'),
-			value: (
-				<Link
-					to={paths.seriesOverview(book.series.id)}
-					underline={false}
-					className="hover:underline"
-				>
-					{book.series.resolvedName}
-				</Link>
-			),
-		},
+		...(book.series
+			? [
+					{
+						label: meta('series'),
+						value: (
+							<Link
+								to={paths.seriesOverview(book.series.id)}
+								underline={false}
+								className="hover:underline"
+							>
+								{book.series.resolvedName}
+							</Link>
+						),
+					},
+				]
+			: []),
 		{ label: meta('number'), value: metadata?.number },
 		{ label: meta('volume'), value: metadata?.volume },
 		{

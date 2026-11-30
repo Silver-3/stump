@@ -6566,6 +6566,20 @@ export type SeriesHeaderAnalyzeMutationVariables = Exact<{
 
 export type SeriesHeaderAnalyzeMutation = { __typename?: 'Mutation', analyzeSeries: boolean };
 
+export type SeriesOverviewSectionQueryVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type SeriesOverviewSectionQuery = { __typename?: 'Query', seriesById?: { __typename?: 'Series', id: string, metadata?: { __typename?: 'SeriesMetadata', ageRating?: number | null, characters: Array<string>, descriptionFormatted?: string | null, genres: Array<string>, publisher?: string | null, status?: string | null, summary?: string | null, writers: Array<string>, year?: number | null } | null } | null };
+
+export type SeriesOverviewSectionBooksQueryVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type SeriesOverviewSectionBooksQuery = { __typename?: 'Query', seriesById?: { __typename?: 'Series', id: string, media: Array<{ __typename?: 'Media', id: string, metadata?: { __typename?: 'MediaMetadata', ageRating?: number | null, characters: Array<string>, genres: Array<string>, pencillers: Array<string>, publisher?: string | null, summary?: string | null, writers: Array<string>, year?: number | null } | null }> } | null };
+
 export type SeriesOverviewSheetExtasQueryVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
@@ -13367,6 +13381,44 @@ export const SeriesHeaderAnalyzeDocument = new TypedDocumentString(`
   analyzeSeries(id: $id)
 }
     `) as unknown as TypedDocumentString<SeriesHeaderAnalyzeMutation, SeriesHeaderAnalyzeMutationVariables>;
+export const SeriesOverviewSectionDocument = new TypedDocumentString(`
+    query SeriesOverviewSection($id: ID!) {
+  seriesById(id: $id) {
+    id
+    metadata {
+      ageRating
+      characters
+      descriptionFormatted
+      genres
+      publisher
+      status
+      summary
+      writers
+      year
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<SeriesOverviewSectionQuery, SeriesOverviewSectionQueryVariables>;
+export const SeriesOverviewSectionBooksDocument = new TypedDocumentString(`
+    query SeriesOverviewSectionBooks($id: ID!) {
+  seriesById(id: $id) {
+    id
+    media {
+      id
+      metadata {
+        ageRating
+        characters
+        genres
+        pencillers
+        publisher
+        summary
+        writers
+        year
+      }
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<SeriesOverviewSectionBooksQuery, SeriesOverviewSectionBooksQueryVariables>;
 export const SeriesOverviewSheetExtasDocument = new TypedDocumentString(`
     query SeriesOverviewSheetExtas($id: ID!) {
   seriesById(id: $id) {

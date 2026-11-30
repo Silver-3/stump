@@ -30,6 +30,13 @@ export default defineConfig({
 	},
 	plugins: [tailwindcss(), react(), babel({ presets: [reactCompilerPreset()] }), tsconfigPaths()],
 	publicDir: '../../../packages/browser/public',
+	resolve: {
+		// packages/browser uses `@/` imports for its own src. Resolve them explicitly so the dev server
+		// doesn't depend on tsconfig path resolution for files outside of this app's root
+		alias: {
+			'@': resolve(__dirname, '../../packages/browser/src'),
+		},
+	},
 	root: 'src',
 	server: {
 		port: 3000,

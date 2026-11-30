@@ -1,9 +1,10 @@
+import { useFragment } from '@stump/graphql'
 import { useEffect, useState } from 'react'
 import { Helmet } from 'react-helmet'
 import { useParams } from 'react-router'
 
 import { useBookOverview } from '@/components/book'
-import { BookHeader } from '@/components/book/BookHeader'
+import { BookHeader, BookHeaderFragment } from '@/components/book/BookHeader'
 import { BookInfoSheet } from '@/components/book/BookInfoSheet'
 import { BookOverviewDetails } from '@/components/book/BookOverviewDetails'
 import { BookReadActions } from '@/components/book/BookReadActions'
@@ -23,6 +24,8 @@ export default function BookOverviewScene() {
 	}
 
 	const [isInfoSheetOpen, setIsInfoSheetOpen] = useState(false)
+	// "Next in series" only makes sense for books which belong to a series
+	const { series } = useFragment(BookHeaderFragment, media)
 
 	useEffect(() => {
 		const el =
@@ -52,7 +55,7 @@ export default function BookOverviewScene() {
 					<BookOverviewDetails fragment={media} />
 				</div>
 
-				<BooksAfterCursor cursor={media.id} />
+				{!!series && <BooksAfterCursor cursor={media.id} />}
 			</SceneContainer>
 
 			<BookInfoSheet

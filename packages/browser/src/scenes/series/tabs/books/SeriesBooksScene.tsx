@@ -1,12 +1,18 @@
 import { useGraphQL, useSDK } from '@stump/client'
 import { usePrevious } from '@stump/components'
-import { InterfaceLayout, MediaFilterInput } from '@stump/graphql'
+import { InterfaceLayout, MediaFilterInput, useFragment } from '@stump/graphql'
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Helmet } from 'react-helmet'
 import { useShallow } from 'zustand/react/shallow'
 
 import { BookTable } from '@/components/book'
-import BookCard from '@/components/book/BookCard'
+import BookCard, { BookCardFragment } from '@/components/book/BookCard'
+import {
+	BookSelectionBar,
+	MarkUnreadConfirmation,
+	useBookSelection,
+	useBulkBookActions,
+} from '@/components/book/selection'
 import { defaultBookColumnSort } from '@/components/book/table'
 import DynamicCardGrid from '@/components/container/DynamicCardGrid'
 import {
@@ -25,6 +31,7 @@ import {
 } from '@/components/filters/useFilterScene'
 import GenericEmptyState from '@/components/GenericEmptyState'
 import { SeriesBooksAlphabet } from '@/components/series'
+import { SeriesOverviewSection } from '@/components/series/SeriesOverviewSection'
 import { EntityTableColumnConfiguration } from '@/components/table'
 import TableOrGridLayout from '@/components/TableOrGridLayout'
 import useIsInView from '@/hooks/useIsInView'
@@ -188,6 +195,48 @@ function SeriesBooksScene() {
 		zeroBased: false,
 	}
 
+	const books = useFragment(BookCardFragment, nodes)
+	const bookIds = useMemo(() => nodes.map((node) => node.id), [nodes])
+	const selection = useBookSelection({ ids: bookIds })
+	const { selected, clear: clearSelection } = selection
+	const { markAsRead, markAsUnread, isWorking } = useBulkBookActions({ seriesId: series.id })
+	const [showMarkUnreadConfirmation, setShowMarkUnreadConfirmation] = useState(false)
+
+	// Leaving the series (or the page) never carries a selection along
+	useEffect(() => clearSelection, [series.id, clearSelection])
+
+	const selectedTargets = useMemo(
+		() =>
+			books
+				.filter((book) => selected.has(book.id))
+				.map((book) => ({
+					id: book.id,
+					isReading: !!book.readProgress,
+					hasHistory: !!book.readHistory?.length,
+				})),
+		[books, selected],
+	)
+
+	const tableSelection = useMemo(
+		() => ({
+			isSelecting: selection.isSelecting,
+			isSelected: selection.isSelected,
+			onToggle: selection.toggle,
+		}),
+		[selection.isSelecting, selection.isSelected, selection.toggle],
+	)
+
+	const handleMarkRead = useCallback(async () => {
+		await markAsRead(selectedTargets)
+		clearSelection()
+	}, [markAsRead, selectedTargets, clearSelection])
+
+	const handleConfirmMarkUnread = useCallback(async () => {
+		setShowMarkUnreadConfirmation(false)
+		await markAsUnread(selectedTargets)
+		clearSelection()
+	}, [markAsUnread, selectedTargets, clearSelection])
+
 	if (pageInfo.__typename !== 'OffsetPaginationInfo') {
 		throw new Error('Invalid pagination type, expected OffsetPaginationInfo')
 	}
@@ -226,7 +275,15 @@ function SeriesBooksScene() {
 						{!!nodes.length && (
 							<DynamicCardGrid
 								count={nodes.length}
-								renderItem={(index) => <BookCard key={nodes[index]!.id} fragment={nodes[index]!} />}
+								renderItem={(index) => (
+									<BookCard
+										key={nodes[index]!.id}
+										fragment={nodes[index]!}
+										onToggleSelect={selection.toggle}
+										isSelecting={selection.isSelecting}
+										isSelected={selection.isSelected(nodes[index]!.id)}
+									/>
+								)}
 							/>
 						)}
 						{!nodes.length && !isLoading && (
@@ -253,6 +310,7 @@ function SeriesBooksScene() {
 				<BookTable
 					layoutKey={layoutKey}
 					items={nodes || []}
+					selection={tableSelection}
 					render={(props) => (
 						<URLFilterContainer
 							currentPage={pageInfo.currentPage || 1}
@@ -314,7 +372,31 @@ function SeriesBooksScene() {
 					/>
 				)}
 
+				<SeriesOverviewSection />
+
 				{renderContent()}
+
+				{/* The bar sits above the sticky pagination footer */}
+				{selection.isSelecting && (
+					<div className="bottom-14 px-4 pt-2 sticky z-50 mt-auto">
+						<BookSelectionBar
+							selectedCount={selection.selectedCount}
+							isAllSelected={selection.isAllSelected}
+							isWorking={isWorking}
+							onToggleSelectAll={selection.toggleSelectAll}
+							onMarkRead={handleMarkRead}
+							onMarkUnread={() => setShowMarkUnreadConfirmation(true)}
+							onCancel={selection.clear}
+						/>
+					</div>
+				)}
+
+				<MarkUnreadConfirmation
+					count={selection.selectedCount}
+					isOpen={showMarkUnreadConfirmation}
+					onCancel={() => setShowMarkUnreadConfirmation(false)}
+					onConfirm={handleConfirmMarkUnread}
+				/>
 			</div>
 		</FilterContext.Provider>
 	)

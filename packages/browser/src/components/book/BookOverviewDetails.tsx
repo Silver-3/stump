@@ -110,12 +110,14 @@ export function BookOverviewDetails({ fragment: fragmentRef }: Props) {
 						<span>Art {joined(artists, 'pencillers')}</span>
 					)}
 
-					<Link to={paths.seriesOverview(media.series.id)} underline={false}>
-						<Badge size="sm" rounded="full" variant="secondary" className="cursor-pointer">
-							{media.series.resolvedName}
-							{position != null && ` ${presentation.positionLabel(position)}`}
-						</Badge>
-					</Link>
+					{media.series && (
+						<Link to={paths.seriesOverview(media.series.id)} underline={false}>
+							<Badge size="sm" rounded="full" variant="secondary" className="cursor-pointer">
+								{media.series.resolvedName}
+								{position != null && ` ${presentation.positionLabel(position)}`}
+							</Badge>
+						</Link>
+					)}
 				</div>
 
 				{(isReading || isPreviouslyCompleted) && (

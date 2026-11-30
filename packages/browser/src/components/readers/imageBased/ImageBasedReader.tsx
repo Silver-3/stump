@@ -14,6 +14,7 @@ import { useBookTimer } from '@/stores/reader'
 import ReaderContainer from './container'
 import { ImageBaseReaderContext, ImageReaderBookRef } from './context'
 import { ContinuousScrollReader } from './continuous'
+import { isPagedAtEnd } from './isAtEnd'
 import { AnimatedPagedReader, PagedReader } from './paged'
 import { useImageSizes } from './useImageSizes'
 
@@ -103,6 +104,19 @@ export default function ImageBasedReader({ media, isIncognito, initialPage, onPr
 	])
 
 	/**
+	 * Whether a continuous reader has scrolled to the very end of the content
+	 */
+	const [isContinuousAtEnd, setIsContinuousAtEnd] = useState(false)
+	const isContinuous = readingMode.startsWith('CONTINUOUS')
+
+	// The "end" is specific to the mode (and the layout), so start over whenever either changes
+	useEffect(() => {
+		setIsContinuousAtEnd(false)
+	}, [readingMode, deviceOrientation])
+
+	const isAtEnd = isContinuous ? isContinuousAtEnd : isPagedAtEnd({ currentPage, pages, pageSets })
+
+	/**
 	 * A callback to handle when the page changes. This will update the URL to reflect the new page
 	 * if the reader mode is not continuous.
 	 */
@@ -187,6 +201,7 @@ export default function ImageBasedReader({ media, isIncognito, initialPage, onPr
 					initialPage={currentPage}
 					getPageUrl={getPageUrl}
 					onPageChanged={handleChangePage}
+					onAtEndChange={setIsContinuousAtEnd}
 					orientation={
 						(readingMode.split('_')[1]?.toLowerCase() as 'vertical' | 'horizontal') || 'vertical'
 					}
@@ -212,6 +227,8 @@ export default function ImageBasedReader({ media, isIncognito, initialPage, onPr
 				pageSets,
 				timer,
 				toggleToolbar: () => setSettings({ showToolBar: !showToolBar }),
+				isAtEnd,
+				isIncognito,
 			}}
 		>
 			<ReaderContainer>{renderReader()}</ReaderContainer>

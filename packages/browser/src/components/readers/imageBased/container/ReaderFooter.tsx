@@ -146,6 +146,7 @@ export default function ReaderFooter() {
 
 	return (
 		<motion.nav
+			data-reader-footer
 			initial={false}
 			animate={showToolBar ? 'visible' : 'hidden'}
 			variants={transition}

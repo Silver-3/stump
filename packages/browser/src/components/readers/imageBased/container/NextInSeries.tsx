@@ -1,7 +1,7 @@
 import { Button, ButtonOrLink, cn, HoverCard, Label, Popover, Text } from '@stump/components'
 import { ReadingDirection } from '@stump/graphql'
 import { ArrowRight, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMediaMatch } from 'rooks'
 
 import { EntityImage } from '@/components/entity'
@@ -11,7 +11,14 @@ import { useBookPreferences } from '@/scenes/book/reader/useBookPreferences'
 
 import { NextInSeriesBookRef, useImageBaseReaderContext } from '../context'
 
-export default function NextInSeries() {
+type Props = {
+	/**
+	 * Called whenever the overlay starts or stops being shown, so siblings can avoid duplicating it
+	 */
+	onVisibilityChange?: (isVisible: boolean) => void
+}
+
+export default function NextInSeries({ onVisibilityChange }: Props = {}) {
 	const { translate } = useTranslate()
 	const [isHidden, setIsHidden] = useState(false)
 
@@ -33,7 +40,13 @@ export default function NextInSeries() {
 		} satisfies NextInSeriesBookRef
 	}, [book.nextInSeries.nodes])
 
-	if (!nextInSeries || isHidden || currentPage < book.pages) return null
+	const isVisible = !!nextInSeries && !isHidden && currentPage >= book.pages
+	useEffect(() => {
+		onVisibilityChange?.(isVisible)
+		return () => onVisibilityChange?.(false)
+	}, [isVisible, onVisibilityChange])
+
+	if (!nextInSeries || !isVisible) return null
 
 	const renderContent = () => {
 		const content = (

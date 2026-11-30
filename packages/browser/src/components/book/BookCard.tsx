@@ -3,7 +3,7 @@ import { formatBytes } from '@stump/client'
 import { cn, ProgressBar, Text } from '@stump/components'
 import { FragmentType, graphql, useFragment } from '@stump/graphql'
 import pluralize from 'pluralize'
-import { memo, useCallback, useMemo } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
 
 import { Link } from '@/context'
 import { usePreferences } from '@/hooks/usePreferences'
@@ -13,6 +13,7 @@ import { usePrefetchBooksAfterCursor } from '@/scenes/book/BooksAfterCursor'
 import { isEbookExtension, isEbookReadProgress, readProgressPercent } from '@/utils/readingProgress'
 
 import { ThumbnailImage } from '../thumbnail/ThumbnailImage'
+import SelectionBadge from './selection/SelectionBadge'
 import { usePrefetchBook } from './useBookOverview'
 
 export const BookCardFragment = graphql(`
@@ -60,13 +61,29 @@ type Props = {
 	readingLink?: boolean
 	onSelect?: () => void
 	fullWidth?: boolean
+	/**
+	 * Multi-select support. When `onToggleSelect` is provided the card shows a selection badge on hover,
+	 * and ctrl/cmd/shift-click or press-and-hold toggles the book instead of navigating. While
+	 * `isSelecting`, any click toggles the book.
+	 */
+	onToggleSelect?: (id: string, event?: Pick<React.MouseEvent, 'shiftKey'>) => void
+	/** Whether any book in the list is selected (i.e. selection mode is on) */
+	isSelecting?: boolean
+	/** Whether this book is selected */
+	isSelected?: boolean
 }
+
+// How long a press has to be held to start selecting
+const LONG_PRESS_MS = 450
 
 const BookCard = memo(function BookCard({
 	fragment,
 	readingLink,
 	onSelect,
 	fullWidth = true,
+	onToggleSelect,
+	isSelecting = false,
+	isSelected = false,
 }: Props) {
 	const data = useFragment(BookCardFragment, fragment)
 	const paths = usePaths()
@@ -168,7 +185,46 @@ const BookCard = memo(function BookCard({
 		)
 	}
 
-	const handleClick = onSelect ? () => onSelect() : undefined
+	const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+	const didLongPress = useRef(false)
+
+	const cancelLongPress = useCallback(() => {
+		if (longPressTimer.current) {
+			clearTimeout(longPressTimer.current)
+			longPressTimer.current = null
+		}
+	}, [])
+	useEffect(() => cancelLongPress, [cancelLongPress])
+
+	// Press and hold to start selecting, like on mobile
+	const handlePointerDown = (event: React.PointerEvent) => {
+		if (!onToggleSelect || isSelecting || event.button !== 0) return
+
+		didLongPress.current = false
+		cancelLongPress()
+		longPressTimer.current = setTimeout(() => {
+			longPressTimer.current = null
+			didLongPress.current = true
+			onToggleSelect(data.id)
+		}, LONG_PRESS_MS)
+	}
+
+	const handleClick = (event: React.MouseEvent) => {
+		if (didLongPress.current) {
+			// The click which ends a long press shouldn't also navigate (or toggle again)
+			didLongPress.current = false
+			event.preventDefault()
+			return
+		}
+
+		if (onToggleSelect && (isSelecting || event.ctrlKey || event.metaKey || event.shiftKey)) {
+			event.preventDefault()
+			onToggleSelect(data.id, event)
+			return
+		}
+
+		onSelect?.()
+	}
 
 	const Comp = href ? Link : 'div'
 	const props = href ? { to: href } : {}
@@ -189,13 +245,22 @@ const BookCard = memo(function BookCard({
 		<Comp
 			{...props}
 			onClick={handleClick}
+			onPointerDown={onToggleSelect ? handlePointerDown : undefined}
+			onPointerUp={cancelLongPress}
+			onPointerLeave={cancelLongPress}
+			onPointerCancel={cancelLongPress}
+			onDragStart={cancelLongPress}
 			onMouseEnter={prefetch}
 			className={cn(
 				'group gap-1 relative flex flex-col',
 				'p-1 rounded-lg border border-transparent transition-colors duration-100',
 				'focus-visible:outline-none',
 				fullWidth ? 'w-full' : 'w-40 sm:w-[10.666rem] md:w-48 shrink-0',
+				// Dim unselected books while selecting
+				isSelecting && !isSelected && 'opacity-50',
+				isSelected && 'border-primary',
 			)}
+			aria-selected={onToggleSelect ? isSelected : undefined}
 		>
 			<div
 				className={cn(
@@ -219,6 +284,15 @@ const BookCard = memo(function BookCard({
 						shadowRadius: 2,
 					}}
 				/>
+
+				{onToggleSelect && (
+					<SelectionBadge
+						isSelected={isSelected}
+						isSelecting={isSelecting}
+						className="left-2 top-2 absolute z-40"
+						onClick={(event) => onToggleSelect(data.id, event)}
+					/>
+				)}
 			</div>
 
 			{progressPercent > 0 && (

@@ -76,7 +76,8 @@ export default function BookReaderSceneContainer() {
 
 	return (
 		<Suspense>
-			<BookReaderScene book={media} />
+			{/* Keyed so moving to another book (e.g. the next chapter) starts fresh instead of reusing the last book's page state */}
+			<BookReaderScene key={media.id} book={media} />
 		</Suspense>
 	)
 }

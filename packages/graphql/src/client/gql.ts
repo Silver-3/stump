@@ -211,6 +211,8 @@ type Documents = {
     "\n\tquery SeriesBooksAlphabet($id: ID!) {\n\t\tseriesById(id: $id) {\n\t\t\tmediaAlphabet\n\t\t}\n\t}\n": typeof types.SeriesBooksAlphabetDocument,
     "\n\tmutation SeriesActionComplete($id: ID!) {\n\t\tfinishSeriesProgress(id: $id)\n\t}\n": typeof types.SeriesActionCompleteDocument,
     "\n\tmutation SeriesHeaderAnalyze($id: ID!) {\n\t\tanalyzeSeries(id: $id)\n\t}\n": typeof types.SeriesHeaderAnalyzeDocument,
+    "\n\tquery SeriesOverviewSection($id: ID!) {\n\t\tseriesById(id: $id) {\n\t\t\tid\n\t\t\tmetadata {\n\t\t\t\tageRating\n\t\t\t\tcharacters\n\t\t\t\tdescriptionFormatted\n\t\t\t\tgenres\n\t\t\t\tpublisher\n\t\t\t\tstatus\n\t\t\t\tsummary\n\t\t\t\twriters\n\t\t\t\tyear\n\t\t\t}\n\t\t}\n\t}\n": typeof types.SeriesOverviewSectionDocument,
+    "\n\tquery SeriesOverviewSectionBooks($id: ID!) {\n\t\tseriesById(id: $id) {\n\t\t\tid\n\t\t\tmedia {\n\t\t\t\tid\n\t\t\t\tmetadata {\n\t\t\t\t\tageRating\n\t\t\t\t\tcharacters\n\t\t\t\t\tgenres\n\t\t\t\t\tpencillers\n\t\t\t\t\tpublisher\n\t\t\t\t\tsummary\n\t\t\t\t\twriters\n\t\t\t\t\tyear\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n": typeof types.SeriesOverviewSectionBooksDocument,
     "\n\tquery SeriesOverviewSheetExtas($id: ID!) {\n\t\tseriesById(id: $id) {\n\t\t\tid\n\t\t\tmetadata {\n\t\t\t\tpublisher\n\t\t\t\tyear\n\t\t\t\tsummary\n\t\t\t\tlinks\n\t\t\t}\n\t\t\tupNext(take: 10) {\n\t\t\t\tid\n\t\t\t\t...SimpleBookCard\n\t\t\t}\n\t\t}\n\t}\n": typeof types.SeriesOverviewSheetExtasDocument,
     "\n\tmutation SeriesTagEditorSetTags($id: ID!, $tags: [String!]!) {\n\t\tsetSeriesTags(id: $id, tags: $tags) {\n\t\t\tid\n\t\t\ttags {\n\t\t\t\tid\n\t\t\t\tname\n\t\t\t}\n\t\t}\n\t}\n": typeof types.SeriesTagEditorSetTagsDocument,
     "\n\tfragment SeriesMetadataEditor on SeriesMetadata {\n\t\tageRating\n\t\tbooktype\n\t\tcharacters\n\t\tcollects {\n\t\t\tseries\n\t\t\tcomicid\n\t\t\tissueid\n\t\t\tissues\n\t\t}\n\t\tcomicImage\n\t\tcomicid\n\t\tdescriptionFormatted\n\t\tgenres\n\t\timprint\n\t\tlinks\n\t\tmetaType\n\t\tpublicationRun\n\t\tpublisher\n\t\tstatus\n\t\tsummary\n\t\ttitle\n\t\ttotalIssues\n\t\tvolume\n\t\twriters\n\t\tyear\n\t\tlockedFields\n\t}\n": typeof types.SeriesMetadataEditorFragmentDoc,
@@ -563,6 +565,8 @@ const documents: Documents = {
     "\n\tquery SeriesBooksAlphabet($id: ID!) {\n\t\tseriesById(id: $id) {\n\t\t\tmediaAlphabet\n\t\t}\n\t}\n": types.SeriesBooksAlphabetDocument,
     "\n\tmutation SeriesActionComplete($id: ID!) {\n\t\tfinishSeriesProgress(id: $id)\n\t}\n": types.SeriesActionCompleteDocument,
     "\n\tmutation SeriesHeaderAnalyze($id: ID!) {\n\t\tanalyzeSeries(id: $id)\n\t}\n": types.SeriesHeaderAnalyzeDocument,
+    "\n\tquery SeriesOverviewSection($id: ID!) {\n\t\tseriesById(id: $id) {\n\t\t\tid\n\t\t\tmetadata {\n\t\t\t\tageRating\n\t\t\t\tcharacters\n\t\t\t\tdescriptionFormatted\n\t\t\t\tgenres\n\t\t\t\tpublisher\n\t\t\t\tstatus\n\t\t\t\tsummary\n\t\t\t\twriters\n\t\t\t\tyear\n\t\t\t}\n\t\t}\n\t}\n": types.SeriesOverviewSectionDocument,
+    "\n\tquery SeriesOverviewSectionBooks($id: ID!) {\n\t\tseriesById(id: $id) {\n\t\t\tid\n\t\t\tmedia {\n\t\t\t\tid\n\t\t\t\tmetadata {\n\t\t\t\t\tageRating\n\t\t\t\t\tcharacters\n\t\t\t\t\tgenres\n\t\t\t\t\tpencillers\n\t\t\t\t\tpublisher\n\t\t\t\t\tsummary\n\t\t\t\t\twriters\n\t\t\t\t\tyear\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n": types.SeriesOverviewSectionBooksDocument,
     "\n\tquery SeriesOverviewSheetExtas($id: ID!) {\n\t\tseriesById(id: $id) {\n\t\t\tid\n\t\t\tmetadata {\n\t\t\t\tpublisher\n\t\t\t\tyear\n\t\t\t\tsummary\n\t\t\t\tlinks\n\t\t\t}\n\t\t\tupNext(take: 10) {\n\t\t\t\tid\n\t\t\t\t...SimpleBookCard\n\t\t\t}\n\t\t}\n\t}\n": types.SeriesOverviewSheetExtasDocument,
     "\n\tmutation SeriesTagEditorSetTags($id: ID!, $tags: [String!]!) {\n\t\tsetSeriesTags(id: $id, tags: $tags) {\n\t\t\tid\n\t\t\ttags {\n\t\t\t\tid\n\t\t\t\tname\n\t\t\t}\n\t\t}\n\t}\n": types.SeriesTagEditorSetTagsDocument,
     "\n\tfragment SeriesMetadataEditor on SeriesMetadata {\n\t\tageRating\n\t\tbooktype\n\t\tcharacters\n\t\tcollects {\n\t\t\tseries\n\t\t\tcomicid\n\t\t\tissueid\n\t\t\tissues\n\t\t}\n\t\tcomicImage\n\t\tcomicid\n\t\tdescriptionFormatted\n\t\tgenres\n\t\timprint\n\t\tlinks\n\t\tmetaType\n\t\tpublicationRun\n\t\tpublisher\n\t\tstatus\n\t\tsummary\n\t\ttitle\n\t\ttotalIssues\n\t\tvolume\n\t\twriters\n\t\tyear\n\t\tlockedFields\n\t}\n": types.SeriesMetadataEditorFragmentDoc,
@@ -1503,6 +1507,14 @@ export function graphql(source: "\n\tmutation SeriesActionComplete($id: ID!) {\n
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n\tmutation SeriesHeaderAnalyze($id: ID!) {\n\t\tanalyzeSeries(id: $id)\n\t}\n"): typeof import('./graphql').SeriesHeaderAnalyzeDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n\tquery SeriesOverviewSection($id: ID!) {\n\t\tseriesById(id: $id) {\n\t\t\tid\n\t\t\tmetadata {\n\t\t\t\tageRating\n\t\t\t\tcharacters\n\t\t\t\tdescriptionFormatted\n\t\t\t\tgenres\n\t\t\t\tpublisher\n\t\t\t\tstatus\n\t\t\t\tsummary\n\t\t\t\twriters\n\t\t\t\tyear\n\t\t\t}\n\t\t}\n\t}\n"): typeof import('./graphql').SeriesOverviewSectionDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n\tquery SeriesOverviewSectionBooks($id: ID!) {\n\t\tseriesById(id: $id) {\n\t\t\tid\n\t\t\tmedia {\n\t\t\t\tid\n\t\t\t\tmetadata {\n\t\t\t\t\tageRating\n\t\t\t\t\tcharacters\n\t\t\t\t\tgenres\n\t\t\t\t\tpencillers\n\t\t\t\t\tpublisher\n\t\t\t\t\tsummary\n\t\t\t\t\twriters\n\t\t\t\t\tyear\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n"): typeof import('./graphql').SeriesOverviewSectionBooksDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

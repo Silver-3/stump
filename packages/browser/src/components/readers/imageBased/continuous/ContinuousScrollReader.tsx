@@ -10,6 +10,7 @@ import { EntityImage } from '@/components/entity'
 import { useBookPreferences } from '@/scenes/book/reader/useBookPreferences'
 
 import { ImageReaderBookRef } from '../context'
+import { isRangeAtEnd } from '../isAtEnd'
 
 export type ContinuousReaderOrientation = 'horizontal' | 'vertical'
 type Props = {
@@ -33,6 +34,10 @@ type Props = {
 	 * A callback to report when the page has changed. If undefined, no callback will be called.
 	 */
 	onPageChanged?(page: number): void
+	/**
+	 * A callback to report when the scroll position reaches (or leaves) the very end of the content
+	 */
+	onAtEndChange?(isAtEnd: boolean): void
 }
 
 // TODO: support reading direction, a bit awkward to do with scroll
@@ -48,6 +53,7 @@ export default function ContinuousScrollReader({
 	getPageUrl,
 	orientation,
 	onPageChanged,
+	onAtEndChange,
 }: Props) {
 	const [search, setSearch] = useSearchParams()
 	const rootRef = useRef<HTMLDivElement | null>(null)
@@ -78,6 +84,15 @@ export default function ContinuousScrollReader({
 			onPageChanged?.(page)
 		}
 	}, [currentIndex, onPageChanged, pageDidChange])
+
+	/**
+	 * Report whether the last page has come into view. This is derived from the same range Virtuoso already
+	 * reports, rather than asking Virtuoso to track the scroll position separately.
+	 */
+	const isAtEnd = isRangeAtEnd(visibleRange.endIndex, media.pages)
+	useEffect(() => {
+		onAtEndChange?.(isAtEnd)
+	}, [isAtEnd, onAtEndChange])
 
 	const containerStyle = useCallback(
 		({ height, width }: { height: number; width: number }) =>
