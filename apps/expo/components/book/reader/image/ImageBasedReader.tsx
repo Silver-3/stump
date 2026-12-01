@@ -44,6 +44,10 @@ type Props = {
 // How close (in px) to the end of the content counts as "at the end"
 const AT_END_THRESHOLD = 48
 
+// Taps closer together than this are treated as one navigation (the zoom view already holds a
+// single tap back to rule out a double tap, so real taps are never this close)
+const NAVIGATION_DEBOUNCE_MS = 100
+
 /**
  * A reader for books that are image-based, where each page should be displayed as an image
  */
@@ -95,6 +99,48 @@ export default function ImageBasedReader({ initialPage, onPastEndReached, onAtEn
 		didCallEndReached.current = false
 	}, [currentPage])
 
+	// Page navigation from taps. It's driven by refs (rather than the index of whichever page
+	// happened to receive the tap) so a recycled or stale page can never send us to the wrong place
+	const currentIndexRef = useRef<number | null>(null)
+	const lastNavigationRef = useRef(0)
+	const pageSetsRef = useRef(pageSets)
+	const currentPageRef = useRef(currentPage)
+	const onPastEndReachedRef = useRef(onPastEndReached)
+	useEffect(() => {
+		pageSetsRef.current = pageSets
+		currentPageRef.current = currentPage
+		onPastEndReachedRef.current = onPastEndReached
+	}, [pageSets, currentPage, onPastEndReached])
+
+	const navigateBy = useCallback(
+		(modifier: number) => {
+			if (!modifier) return
+
+			// A single tap should only ever move one page. Anything arriving this soon after the
+			// last navigation is a duplicate event, not a deliberate second tap
+			const now = Date.now()
+			if (now - lastNavigationRef.current < NAVIGATION_DEBOUNCE_MS) return
+			lastNavigationRef.current = now
+
+			const sets = pageSetsRef.current
+			const base =
+				currentIndexRef.current ??
+				Math.max(
+					0,
+					sets.findIndex((set) => set.includes((currentPageRef.current ?? initialPage) - 1)),
+				)
+			const next = base + modifier
+
+			if (next >= 0 && next < sets.length) {
+				currentIndexRef.current = next
+				flashListRef.current?.scrollToIndex({ index: next, animated: false })
+			}
+
+			if (next === sets.length) onPastEndReachedRef.current?.()
+		},
+		[flashListRef, initialPage],
+	)
+
 	const isRtl = readingDirection === ReadingDirection.Rtl
 	const isVertical = readingMode === ReadingMode.ContinuousVertical
 
@@ -112,6 +158,7 @@ export default function ImageBasedReader({ initialPage, onPastEndReached, onAtEn
 	useEffect(
 		() => {
 			isAtEndRef.current = false
+			currentIndexRef.current = null
 			onAtEndChange?.(false)
 		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -156,13 +203,12 @@ export default function ImageBasedReader({ initialPage, onPastEndReached, onAtEn
 				ref={flashListRef}
 				data={pageSets}
 				keyExtractor={(item) => item.toString()}
-				renderItem={({ item, index }) => (
+				renderItem={({ item }) => (
 					<PageSet
-						flashListIndex={index}
 						pageIndexes={item}
 						maxWidth={width}
 						maxHeight={height}
-						onPastEndReached={onPastEndReached}
+						navigateBy={navigateBy}
 						zoomResetCounter={zoomResetCounter}
 					/>
 				)}
@@ -178,6 +224,10 @@ export default function ImageBasedReader({ initialPage, onPastEndReached, onAtEn
 					if (!firstVisibleItem) return
 
 					const { item } = firstVisibleItem
+
+					if (firstVisibleItem.index != null) {
+						currentIndexRef.current = firstVisibleItem.index
+					}
 
 					const itemIdx = item[item.length - 1]
 					if (itemIdx == null) return
@@ -206,28 +256,24 @@ export default function ImageBasedReader({ initialPage, onPastEndReached, onAtEn
 }
 
 type PageSetProps = {
-	flashListIndex: number
 	pageIndexes: PageSetIndexes
 	maxWidth: number
 	maxHeight: number
-	onPastEndReached?: () => void
+	navigateBy: (modifier: number) => void
 	zoomResetCounter: number
 }
 
 const PageSet = React.memo(
 	({
-		flashListIndex,
 		pageIndexes: unresolvedPageIndexes,
 		maxWidth,
 		maxHeight,
-		onPastEndReached,
+		navigateBy,
 		zoomResetCounter,
 	}: PageSetProps) => {
 		const {
 			book,
 			pageURL,
-			flashListRef,
-			pageSets,
 			imageSizes = {},
 			setImageSizes,
 			requestHeaders,
@@ -263,24 +309,11 @@ const PageSet = React.memo(
 				if (isLeft) modifier = readingDirection === ReadingDirection.Rtl ? 1 : -1
 				if (isRight) modifier = readingDirection === ReadingDirection.Rtl ? -1 : 1
 
-				const nextIndex = flashListIndex + modifier
-				if (nextIndex >= 0 && nextIndex < pageSets.length) {
-					flashListRef.current?.scrollToIndex({ index: nextIndex, animated: false })
-				}
-
-				if (nextIndex === pageSets.length) onPastEndReached?.()
+				navigateBy(modifier)
 
 				return isLeft || isRight
 			},
-			[
-				maxWidth,
-				flashListIndex,
-				flashListRef,
-				tapThresholdRatio,
-				readingDirection,
-				pageSets,
-				onPastEndReached,
-			],
+			[maxWidth, tapThresholdRatio, readingDirection, navigateBy],
 		)
 
 		const onSingleTap = useCallback(
