@@ -35,13 +35,49 @@ type Params = {
 // chapters doesn't hammer the server
 const BATCH_SIZE = 5
 
+type ApplyOptions = {
+	/**
+	 * Re-fetches the current read state of the books. When provided, the result of each pass is
+	 * verified against the server and anything that didn't actually change is retried
+	 */
+	refetchTargets?: () => Promise<BulkBookTarget[]>
+}
+
+// Extra passes to make when books still aren't in the expected state after an update
+const MAX_VERIFY_ROUNDS = 4
+
 const plural = (count: number) => `${count} ${count === 1 ? 'book' : 'books'}`
 
-async function runInBatches<T>(items: T[], fn: (item: T) => Promise<unknown>) {
+const MAX_ATTEMPTS = 3
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// Large series (hundreds of chapters) can trip server-side limits when many requests are made
+// back to back, so each item is retried a few times with a growing delay before giving up
+async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
+	let lastError: unknown
+	for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+		try {
+			return await fn()
+		} catch (error) {
+			lastError = error
+			if (attempt < MAX_ATTEMPTS - 1) {
+				await sleep(500 * 2 ** attempt)
+			}
+		}
+	}
+	throw lastError
+}
+
+async function runInBatches<T>(
+	items: T[],
+	fn: (item: T) => Promise<unknown>,
+	batchSize = BATCH_SIZE,
+) {
 	const results: PromiseSettledResult<unknown>[] = []
-	for (let i = 0; i < items.length; i += BATCH_SIZE) {
-		const chunk = items.slice(i, i + BATCH_SIZE)
-		results.push(...(await Promise.allSettled(chunk.map(fn))))
+	for (let i = 0; i < items.length; i += batchSize) {
+		const chunk = items.slice(i, i + batchSize)
+		results.push(...(await Promise.allSettled(chunk.map((item) => withRetry(() => fn(item))))))
 	}
 	return results
 }
@@ -113,60 +149,116 @@ export function useBulkBookActions({ seriesId }: Params) {
 	 * Mark every untouched or in-progress book as read. Books that were already completed
 	 * are skipped so that we don't pile on extra reads.
 	 */
+	/**
+	 * Applies an update to every eligible book, then (when the caller can re-fetch the books)
+	 * confirms with the server that the update stuck. The server can report success for a
+	 * request without every change being applied when many are made at once, so books which are
+	 * still in the wrong state are retried one at a time, which is slower but reliable.
+	 */
+	const applyAndVerify = useCallback(
+		async (
+			targets: BulkBookTarget[],
+			isEligible: (t: BulkBookTarget) => boolean,
+			apply: (t: BulkBookTarget) => Promise<unknown>,
+			{ refetchTargets }: ApplyOptions,
+		) => {
+			let pending = targets.filter(isEligible)
+			const firstPass = await runInBatches(pending, apply)
+			await deleteLocalProgress(
+				pending.filter((_, i) => firstPass[i]?.status === 'fulfilled').map((t) => t.id),
+			)
+
+			let leftover = 0
+			if (refetchTargets) {
+				for (let round = 0; round <= MAX_VERIFY_ROUNDS; round++) {
+					pending = (await refetchTargets()).filter(isEligible)
+					leftover = pending.length
+					if (!leftover || round === MAX_VERIFY_ROUNDS) break
+
+					const retry = await runInBatches(pending, apply, 1)
+					await deleteLocalProgress(
+						pending.filter((_, i) => retry[i]?.status === 'fulfilled').map((t) => t.id),
+					)
+				}
+			}
+
+			return { firstPass, leftover }
+		},
+		[deleteLocalProgress],
+	)
+
+	const reportLeftover = useCallback((leftover: number) => {
+		if (leftover > 0) {
+			toast.error(`${plural(leftover)} could not be updated`, {
+				description: 'The server did not apply the change. Try again in a moment.',
+			})
+		}
+	}, [])
+
+	/**
+	 * Mark every untouched or in-progress book as read. Books that were already completed
+	 * are skipped so that we don't pile on extra reads.
+	 */
 	const markAsRead = useCallback(
-		async (targets: BulkBookTarget[]) => {
-			const eligible = targets.filter((t) => t.isReading || !t.hasHistory)
-			if (!eligible.length) {
+		async (targets: BulkBookTarget[], options: ApplyOptions = {}) => {
+			const isEligible = (t: BulkBookTarget) => t.isReading || !t.hasHistory
+			if (!targets.some(isEligible)) {
 				toast.info('Nothing to update', { description: 'The selected books are already read' })
 				return
 			}
 
 			setIsWorking(true)
 			try {
-				const results = await runInBatches(eligible, (t) => completeBook({ id: t.id }))
-				await deleteLocalProgress(
-					eligible.filter((_, i) => results[i]?.status === 'fulfilled').map((t) => t.id),
+				const { firstPass, leftover } = await applyAndVerify(
+					targets,
+					isEligible,
+					(t) => completeBook({ id: t.id }),
+					options,
 				)
 				await refresh()
-				report(results, (n) => `Marked ${plural(n)} as read`)
+				report(firstPass, (n) => `Marked ${plural(n)} as read`)
+				reportLeftover(leftover)
 			} finally {
 				setIsWorking(false)
 			}
 		},
-		[completeBook, deleteLocalProgress, refresh, report],
+		[applyAndVerify, completeBook, refresh, report, reportLeftover],
 	)
 
 	/**
 	 * Mark books as unread by clearing the current read session and any reading history
 	 */
 	const markAsUnread = useCallback(
-		async (targets: BulkBookTarget[]) => {
-			const eligible = targets.filter((t) => t.isReading || t.hasHistory)
-			if (!eligible.length) {
+		async (targets: BulkBookTarget[], options: ApplyOptions = {}) => {
+			const isEligible = (t: BulkBookTarget) => t.isReading || t.hasHistory
+			if (!targets.some(isEligible)) {
 				toast.info('Nothing to update', { description: 'The selected books are already unread' })
 				return
 			}
 
 			setIsWorking(true)
 			try {
-				const results = await runInBatches(eligible, async (t) => {
-					if (t.isReading) {
-						await clearProgress({ id: t.id })
-					}
-					if (t.hasHistory) {
-						await clearHistory({ id: t.id })
-					}
-				})
-				await deleteLocalProgress(
-					eligible.filter((_, i) => results[i]?.status === 'fulfilled').map((t) => t.id),
+				const { firstPass, leftover } = await applyAndVerify(
+					targets,
+					isEligible,
+					async (t) => {
+						if (t.isReading) {
+							await clearProgress({ id: t.id })
+						}
+						if (t.hasHistory) {
+							await clearHistory({ id: t.id })
+						}
+					},
+					options,
 				)
 				await refresh()
-				report(results, (n) => `Marked ${plural(n)} as unread`)
+				report(firstPass, (n) => `Marked ${plural(n)} as unread`)
+				reportLeftover(leftover)
 			} finally {
 				setIsWorking(false)
 			}
 		},
-		[clearHistory, clearProgress, deleteLocalProgress, refresh, report],
+		[applyAndVerify, clearHistory, clearProgress, refresh, report, reportLeftover],
 	)
 
 	/**

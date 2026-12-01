@@ -1,7 +1,7 @@
 import { useGraphQLMutation } from '@stump/client'
 import { graphql, SeriesBooksSceneSeriesNameQuery, UserPermission } from '@stump/graphql'
 import { useQueryClient } from '@tanstack/react-query'
-import { DownloadCloud, Info, ScanLine } from 'lucide-react-native'
+import { CheckCheck, DownloadCloud, Info, ScanLine, Undo2 } from 'lucide-react-native'
 import { useMemo } from 'react'
 
 import { useEntityListHeader } from '~/components/filter/EntityListHeader'
@@ -22,6 +22,8 @@ const scanMutation = graphql(`
 type SeriesActionsProps = {
 	onShowOverview: () => void
 	onDownloadSeries: () => void
+	onMarkSeriesRead: () => void
+	onMarkSeriesUnread: () => void
 }
 
 type Props = {
@@ -57,6 +59,43 @@ export function SeriesBooksListHeader({ seriesId, layoutKey, stats, additionalAc
 				onPress: additionalActions.onShowOverview,
 			},
 		]
+
+		result.push(
+			{
+				key: 'mark-read',
+				label: 'Mark Series as Read',
+				icon: { ios: 'checkmark.circle', android: CheckCheck },
+				onPress: () => {
+					SystemAlert.alert(
+						'Mark Series as Read',
+						'This marks every unread book in the series as read.',
+						[
+							{ text: 'Cancel', style: 'cancel' },
+							{ text: 'Mark as read', onPress: additionalActions.onMarkSeriesRead },
+						],
+					)
+				},
+			},
+			{
+				key: 'mark-unread',
+				label: 'Mark Series as Unread',
+				icon: { ios: 'arrow.uturn.backward.circle', android: Undo2 },
+				onPress: () => {
+					SystemAlert.alert(
+						'Mark Series as Unread',
+						'This clears the reading progress and read history of every book in the series.',
+						[
+							{ text: 'Cancel', style: 'cancel' },
+							{
+								text: 'Mark as unread',
+								style: 'destructive',
+								onPress: additionalActions.onMarkSeriesUnread,
+							},
+						],
+					)
+				},
+			},
+		)
 
 		if (checkPermission(UserPermission.ScanLibrary)) {
 			result.push({

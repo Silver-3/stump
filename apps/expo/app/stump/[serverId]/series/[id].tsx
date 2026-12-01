@@ -1,6 +1,11 @@
 import { TrueSheet } from '@lodev09/react-native-true-sheet'
 import { FlashList, FlashListRef } from '@shopify/flash-list'
-import { useInfiniteGraphQL, useRefetch, useSuspenseGraphQL } from '@stump/client'
+import {
+	useGraphQLMutation,
+	useInfiniteGraphQL,
+	useRefetch,
+	useSuspenseGraphQL,
+} from '@stump/client'
 import {
 	graphql,
 	SeriesBooksScreenQuery,
@@ -13,6 +18,7 @@ import { useNavigationState, useScrollToTop } from 'expo-router/react-navigation
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { BackHandler, Platform } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { toast } from 'sonner-native'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 
@@ -124,14 +130,6 @@ export default function Screen() {
 	useEffect(() => {
 		prefetch(id)
 	}, [id, prefetch])
-
-	const actions = useMemo(
-		() => ({
-			onShowOverview: () => sheetRef.current?.present(),
-			onDownloadSeries: () => downloadSeries(id),
-		}),
-		[id, downloadSeries],
-	)
 
 	// eslint-disable-next-line react-hooks/refs
 	const store = useRef(createBookFilterStore({}, SERIES_POSITION_SORT)).current
@@ -246,6 +244,97 @@ export default function Screen() {
 			],
 		)
 	}, [getSelectedTargets, markAsUnread, exitSelection])
+
+	// The list only holds the pages loaded so far, so series-wide actions page through the
+	// whole series to find every book rather than relying on what's currently on screen
+	const { mutateAsync: fetchBooksPage } = useGraphQLMutation(booksQuery)
+
+	const fetchAllTargets = useCallback(async (): Promise<BulkBookTarget[]> => {
+		const targets: BulkBookTarget[] = []
+		const seen = new Set<string>()
+		let page = 1
+		let totalPages = 1
+
+		do {
+			const result = await fetchBooksPage({
+				filter: { seriesId: { eq: id } },
+				// The server rejects a null orderBy, so always send the same ordering the list uses
+				orderBy: resolveBookOrderBy(sort),
+				pagination: { offset: { page, pageSize: 100 } },
+			})
+			const media = result.media
+			if (media.nodes.length === 0) break
+
+			for (const node of media.nodes) {
+				if (seen.has(node.id)) continue
+				seen.add(node.id)
+				const book = unmaskFragment(bookListItemFragment, node)
+				targets.push({
+					id: node.id,
+					isReading: !!book.readProgress,
+					hasHistory: !!book.readHistory?.length,
+				})
+			}
+
+			if (media.pageInfo.__typename === 'OffsetPaginationInfo') {
+				totalPages = media.pageInfo.totalPages
+			}
+			page += 1
+		} while (page <= totalPages)
+
+		return targets
+	}, [fetchBooksPage, id, sort])
+
+	const runSeriesAction = useCallback(
+		async (label: string, apply: (targets: BulkBookTarget[]) => Promise<void>) => {
+			const toastId = toast.loading('Checking series…')
+			try {
+				const targets = await fetchAllTargets()
+				console.log(`[series ${label}] fetched ${targets.length} books`, {
+					reading: targets.filter((t) => t.isReading).length,
+					withHistory: targets.filter((t) => t.hasHistory).length,
+				})
+				if (!targets.length) {
+					toast.error('No books found in this series')
+					return
+				}
+				toast.loading(`Updating ${targets.length} books…`, { id: toastId })
+				await apply(targets)
+			} catch (error) {
+				console.error(`Failed to mark series as ${label}`, error)
+				toast.error(`Failed to mark series as ${label}`)
+			} finally {
+				toast.dismiss(toastId)
+			}
+		},
+		[fetchAllTargets],
+	)
+
+	const onMarkSeriesRead = useCallback(
+		() =>
+			runSeriesAction('read', (targets) =>
+				markAsRead(targets, { refetchTargets: fetchAllTargets }),
+			),
+		[runSeriesAction, markAsRead, fetchAllTargets],
+	)
+
+	const onMarkSeriesUnread = useCallback(
+		() =>
+			runSeriesAction('unread', (targets) =>
+				markAsUnread(targets, { refetchTargets: fetchAllTargets }),
+			),
+		[runSeriesAction, markAsUnread, fetchAllTargets],
+	)
+
+	const actions = useMemo(
+		() => ({
+			onShowOverview: () => sheetRef.current?.present(),
+			onDownloadSeries: () => downloadSeries(id),
+			onMarkSeriesRead,
+			onMarkSeriesUnread,
+		}),
+		[id, downloadSeries, onMarkSeriesRead, onMarkSeriesUnread],
+	)
 
 	const onDownloadSelected = useCallback(async () => {
 		await downloadBooks(Array.from(selectionState))
