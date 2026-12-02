@@ -150,8 +150,23 @@ export default function ImageBasedReader({ initialPage, onPastEndReached, onAtEn
 			if (isAtEndRef.current === isAtEnd) return
 			isAtEndRef.current = isAtEnd
 			onAtEndChange?.(isAtEnd)
+
+			// onViewableItemsChanged only reports the *first* visible item. In the continuous modes, when
+			// the end of the content is reached the last page is usually visible alongside earlier ones,
+			// so it is never reported and progress stalls at "1 page left" (never marked as complete).
+			// Reaching the end means the last page is on screen, so report it explicitly
+			if (isAtEnd) {
+				const sets = pageSetsRef.current
+				const lastIndex = sets.at(-1)?.at(-1)
+				if (lastIndex == null) return
+				const lastPage = lastIndex + 1
+				if (currentPageRef.current !== lastPage) {
+					currentPageRef.current = lastPage
+					handlePageChanged(lastPage)
+				}
+			}
 		},
-		[onAtEndChange],
+		[onAtEndChange, handlePageChanged],
 	)
 
 	// The list is remounted when these change, so whatever we knew about the end no longer applies
@@ -232,9 +247,14 @@ export default function ImageBasedReader({ initialPage, onPastEndReached, onAtEn
 					const itemIdx = item[item.length - 1]
 					if (itemIdx == null) return
 
-					const page = itemIdx + 1
+					// This callback fires *after* scrolling settles, and only reports the first visible item.
+					// If we're at the end, that would overwrite the last page reported by updateAtEnd with
+					// an earlier one (e.g. 24 of 25), so keep reporting the last page while at the end
+					const lastIndex = pageSetsRef.current.at(-1)?.at(-1)
+					const page = isAtEndRef.current && lastIndex != null ? lastIndex + 1 : itemIdx + 1
 
 					if (firstVisibleItem) {
+						currentPageRef.current = page
 						handlePageChanged(page)
 					}
 				}}

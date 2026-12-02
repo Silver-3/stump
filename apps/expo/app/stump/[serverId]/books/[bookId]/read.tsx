@@ -324,6 +324,10 @@ export default function Screen() {
 		book.readProgress?.locator ? intoReadiumLocator(book.readProgress.locator) : undefined,
 	)
 	const lastSyncedImageReaderPage = useRef(book.readProgress?.page)
+	// The most recent page the reader *asked* us to record. Unlike lastSyncedImageReaderPage, this is
+	// updated synchronously, so it can't lag behind an in-flight mutation when the reader unmounts
+	// (e.g. tapping "Next chapter" right after landing on the last page)
+	const latestImageReaderPage = useRef(book.readProgress?.page)
 
 	const { syncProgress } = useSyncOnlineToOfflineProgress({ bookId: book.id, serverId })
 
@@ -359,6 +363,7 @@ export default function Screen() {
 	const onPageChanged = useCallback(
 		(page: number) => {
 			const delta = timer.popDeltaSeconds()
+			latestImageReaderPage.current = page
 
 			updateProgress({
 				id: book.id,
@@ -602,8 +607,11 @@ export default function Screen() {
 			)
 		}
 
-		if (lastSyncedImageReaderPage.current) {
-			onPageChanged(lastSyncedImageReaderPage.current)
+		// Use the latest requested page, not the last *confirmed* one: the confirmed page can still be
+		// the previous page if the final page's mutation hasn't returned yet, and re-sending it would
+		// overwrite the end-of-book progress (leaving "1 page left" and never marking it finished)
+		if (latestImageReaderPage.current) {
+			onPageChanged(latestImageReaderPage.current)
 		}
 
 		await Promise.all([
